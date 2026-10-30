@@ -1,0 +1,287 @@
+from pathlib import Path
+import math
+
+import pygame
+
+import config as c
+
+
+def load_image(name, alpha=False):
+    folder = Path(__file__).parent
+    image = pygame.image.load(str(folder / name))
+    if alpha:
+        return image.convert_alpha()
+    return image.convert()
+
+
+def fit_viewport(window_size):
+    width, height = window_size
+    scale = min(width / c.DESIGN_WIDTH, height / c.DESIGN_HEIGHT)
+    viewport = pygame.Rect(
+        0, 0,
+        max(1, int(c.DESIGN_WIDTH * scale)),
+        max(1, int(c.DESIGN_HEIGHT * scale)),
+    )
+    viewport.center = (width // 2, height // 2)
+    return viewport
+
+
+class Renderer:
+    def __init__(self, screen):
+        self.screen = screen
+        self.backgrounds = {
+            "menu": load_image("menu.png"),
+            "lobby": load_image("lobby.png"),
+            "settings": load_image("Settings.png"),
+            "map1": load_image("map1.png", True),
+            "map1r1": load_image("room1_background.png", True),
+            "map2": load_image("map2.png", True),
+        }
+        self.backgrounds["map1r2"] = load_image("map1r2.png")
+        self.panels = {
+            "inventory": load_image("inventory.png", True),
+            "skills": load_image("invSkillPoint.png", True),
+            "playMenu": load_image("dungeon menu.png", True),
+        }
+        self.panels["skills"].blit(
+            self.panels["inventory"], c.PANEL_CLOSE, c.PANEL_CLOSE
+        )
+        self.check = load_image("check.png", True)
+        self.player = pygame.transform.scale(load_image("noob.png", True), c.PLAYER_SIZE)
+        self.enemy_sprites = {}
+        for kind in ("physical", "magic"):
+            self.enemy_sprites[kind] = load_image(f"enemy_{kind}.png", True)
+        self.sprites = {}
+        for name in ("sword", "wand", "fireball", "whirlwind"):
+            self.sprites[name] = load_image(name + ".png", True)
+        self.cached_size = None
+
+    def draw(self, game):
+        viewport = fit_viewport(self.screen.get_size())
+        if viewport.size != self.cached_size:
+            self.scaled_backgrounds = {}
+            for name, image in self.backgrounds.items():
+                self.scaled_backgrounds[name] = pygame.transform.smoothscale(image, viewport.size)
+            self.scaled_panels = {}
+            for name, image in self.panels.items():
+                self.scaled_panels[name] = pygame.transform.smoothscale(image, viewport.size)
+            scale = viewport.width / c.DESIGN_WIDTH
+            width = max(1, int(c.PLAYER_SIZE[0] * scale))
+            height = max(1, int(c.PLAYER_SIZE[1] * scale))
+            self.scaled_player = pygame.transform.smoothscale(self.player, (width, height))
+            self.cached_size = viewport.size
+
+        self.screen.fill("black")
+        self.screen.blit(self.scaled_backgrounds[game.screen], viewport)
+
+        if game.screen in c.GAME_SCREENS:
+            scale = viewport.width / c.DESIGN_WIDTH
+
+            if game.screen != "lobby":
+                self.draw_enemies(game, viewport)
+                self.draw_projectiles(game, viewport)
+
+            self.screen.blit(self.scaled_player, (
+                viewport.x + int(game.player.rect.x * scale),
+                viewport.y + int(game.player.rect.y * scale),
+            ))
+
+            if game.screen != "lobby":
+                self.draw_combat_ui(game, viewport)
+
+        if game.screen in c.START_ROOMS:
+            self.draw_room_button(viewport, "Lobby (Esc)")
+        elif game.screen in {"map1r1", "map1r2"}:
+            self.draw_room_button(viewport, "Back (Esc)")
+
+        if game.screen == "map1r2":
+            self.draw_text("Next room", (840, 380), viewport, (230, 230, 255), 80)
+        elif game.screen == "map1r1":
+            status = "Defeat enemies to open portal"
+            if game.room_cleared:
+                status = "Portal open"
+            self.draw_text(status, (340, 50), viewport, "white", 42)
+
+        if game.screen == "lobby" and game.panel:
+            self.screen.blit(self.scaled_panels[game.panel], viewport)
+            if game.panel == "playMenu":
+                if game.difficulty:
+                    self.draw_check(c.DIFFICULTY_BUTTONS[game.difficulty], viewport)
+                if game.map:
+                    self.draw_check(c.MAP_CHECKS[game.map], viewport)
+            elif game.panel == "inventory":
+                self.draw_inventory(game, viewport)
+
+    def draw_check(self, button, viewport):
+        scale = viewport.width / c.DESIGN_WIDTH
+        size = (max(1, int(button.width * scale)), max(1, int(button.height * scale)))
+        check = pygame.transform.smoothscale(self.check, size)
+        self.screen.blit(check, (
+            viewport.x + int(button.x * scale),
+            viewport.y + int(button.y * scale),
+        ))
+
+    def draw_room_button(self, viewport, label):
+        rect = self.to_screen_rect(c.ROOM_BUTTON, viewport)
+        pygame.draw.rect(self.screen, (20, 30, 50), rect)
+        text = self.scaled_text(label, "white", viewport)
+        self.screen.blit(text, text.get_rect(center=rect.center))
+
+    def to_screen_rect(self, rect, viewport):
+        scale = viewport.width / c.DESIGN_WIDTH
+        return pygame.Rect(
+            viewport.x + int(rect.x * scale),
+            viewport.y + int(rect.y * scale),
+            max(1, int(rect.width * scale)),
+            max(1, int(rect.height * scale)),
+        )
+
+    def scaled_text(self, label, color, viewport, size=40):
+        font = pygame.font.Font(None, size)
+        text = font.render(label, True, color)
+        scale = viewport.width / c.DESIGN_WIDTH
+        return pygame.transform.smoothscale(text, (
+            max(1, int(text.get_width() * scale)),
+            max(1, int(text.get_height() * scale)),
+        ))
+
+    def draw_text(self, label, pos, viewport, color="white", size=40):
+        scale = viewport.width / c.DESIGN_WIDTH
+        self.screen.blit(self.scaled_text(label, color, viewport, size), (
+            viewport.x + int(pos[0] * scale),
+            viewport.y + int(pos[1] * scale),
+        ))
+
+    def draw_enemies(self, game, viewport):
+        if game.screen != "map1r1":
+            return
+        for enemy in game.enemies:
+            rect = self.to_screen_rect(enemy.rect, viewport)
+            source = self.enemy_sprites[enemy.kind]
+            height = max(1, int(enemy.sprite_height * viewport.width / c.DESIGN_WIDTH))
+            width = max(1, round(source.get_width() * height / source.get_height()))
+            sprite = pygame.transform.scale(source, (width, height))
+            self.screen.blit(sprite, sprite.get_rect(midbottom=rect.midbottom))
+            bar = pygame.Rect(enemy.rect.x, enemy.rect.y - 24, enemy.rect.width, 14)
+            pygame.draw.rect(self.screen, (65, 20, 20), self.to_screen_rect(bar, viewport))
+            bar.width = int(bar.width * enemy.hp / enemy.max_hp)
+            if bar.width:
+                pygame.draw.rect(self.screen, (60, 220, 90),
+                                 self.to_screen_rect(bar, viewport))
+
+    def draw_projectiles(self, game, viewport):
+        scale = viewport.width / c.DESIGN_WIDTH
+        for shot in game.projectiles + game.enemy_projectiles:
+            center = (viewport.x + int(shot.x * scale),
+                      viewport.y + int(shot.y * scale))
+            if shot.kind == "fireball":
+                sprite = pygame.transform.scale(self.sprites["fireball"],
+                    (max(1, int(48 * scale)), max(1, int(60 * scale))))
+                self.screen.blit(sprite, sprite.get_rect(center=center))
+            else:
+                pygame.draw.circle(self.screen, shot.color, center,
+                                   max(1, int(shot.radius * scale)))
+
+    def draw_combat_ui(self, game, viewport):
+        scale = viewport.width / c.DESIGN_WIDTH
+        center = (viewport.x + int(game.player.rect.centerx * scale),
+                  viewport.y + int(game.player.rect.centery * scale))
+        now = pygame.time.get_ticks()
+        aim_x, aim_y = game.player.aim
+        weapon = game.player.equipped["weapon"]
+        if weapon:
+            sprite = self.sprites[weapon["icon"]]
+            sprite = pygame.transform.scale(sprite, (
+                max(1, int(sprite.get_width() * 2.5 * scale)),
+                max(1, int(sprite.get_height() * 2.5 * scale))))
+            angle = -math.degrees(math.atan2(aim_y, aim_x)) - 90
+            sprite = pygame.transform.rotate(sprite, angle)
+            position = (center[0] + int(80 * aim_x * scale),
+                        center[1] + int(80 * aim_y * scale))
+            self.screen.blit(sprite, sprite.get_rect(center=position))
+        if now < game.player.swing_until:
+            radius = max(1, int(c.SWING_RANGE * scale))
+            arc_rect = pygame.Rect(center[0] - radius, center[1] - radius,
+                                   radius * 2, radius * 2)
+            angle = math.atan2(-game.player.aim[1], game.player.aim[0])
+            pygame.draw.arc(self.screen, (255, 220, 90), arc_rect,
+                            angle - math.pi / 3, angle + math.pi / 3,
+                            max(2, int(15 * scale)))
+        if now < game.player.whirlwind_until:
+            diameter = max(1, int(c.BURST_RANGE * 2 * scale))
+            wind = pygame.transform.scale(self.sprites["whirlwind"], (diameter, diameter))
+            wind = pygame.transform.rotate(wind, (game.player.whirlwind_until - now) * 0.6)
+            self.screen.blit(wind, wind.get_rect(center=center))
+
+        bar = self.to_screen_rect(pygame.Rect(1460, 35, 400, 44), viewport)
+        pygame.draw.rect(self.screen, (70, 20, 25), bar)
+        health = bar.copy()
+        health.width = int(bar.width * game.player.hp / c.PLAYER_MAX_HP)
+        if health.width:
+            pygame.draw.rect(self.screen, (45, 210, 85), health)
+        self.draw_text(f"HP: {game.player.hp}/{c.PLAYER_MAX_HP}",
+                       (1500, 90), viewport)
+        q_status = self.spell_status(game.player.equipped["spell_q"], game.player.next_fireball, now)
+        e_status = self.spell_status(game.player.equipped["spell_e"], game.player.next_whirlwind, now)
+        self.draw_text(f"Q: {q_status}    E: {e_status}",
+                       (1460, 145), viewport, "white", 34)
+        self.draw_text("Left click: weapon    Q: Fireball    E: Whirlwind",
+                       (35, 1000), viewport, "white", 36)
+
+    def spell_status(self, item, ready_time, now):
+        if item is None:
+            return "empty"
+        if now >= ready_time:
+            return "ready"
+        seconds = (ready_time - now) / 1000
+        return f"{seconds:.1f}s"
+
+    def draw_inventory(self, game, viewport):
+        self.draw_text("Equipped gear", (180, 105), viewport, (40, 40, 40), 44)
+        self.draw_text("Click an item to equip it. Click a gear slot to remove it.",
+                       (155, 920), viewport, (40, 40, 40), 28)
+        for slot_name, rect in c.EQUIPMENT_SLOTS.items():
+            item = game.player.equipped[slot_name]
+            if item:
+                self.draw_item(item, rect, viewport, True)
+            else:
+                labels = {"helmet": "Helmet", "chestplate": "Chestplate",
+                          "weapon": "Weapon", "spell_q": "Q spell", "spell_e": "E spell"}
+                screen_rect = self.to_screen_rect(rect, viewport)
+                label = self.scaled_text(labels[slot_name], (225, 225, 225), viewport, 30)
+                self.screen.blit(label, label.get_rect(center=screen_rect.center))
+
+        for item, rect in zip(game.player.inventory, c.INVENTORY_SLOTS):
+            self.draw_item(item, rect, viewport,
+                           game.player.equipped[item["slot"]] is item)
+
+    def draw_item(self, item, slot, viewport, equipped):
+        scale = viewport.width / c.DESIGN_WIDTH
+        screen_slot = self.to_screen_rect(slot, viewport)
+        if equipped:
+            pygame.draw.rect(self.screen, (255, 215, 85), screen_slot,
+                             max(2, int(5 * scale)), border_radius=max(1, int(25 * scale)))
+        center = (screen_slot.centerx, screen_slot.y + int(65 * scale))
+        icon = item["icon"]
+        if icon in self.sprites:
+            sprite = self.sprites[icon]
+            factor = min(88 / sprite.get_width(), 88 / sprite.get_height()) * scale
+            sprite = pygame.transform.scale(sprite, (
+                max(1, round(sprite.get_width() * factor)),
+                max(1, round(sprite.get_height() * factor))))
+            self.screen.blit(sprite, sprite.get_rect(center=center))
+
+        name = self.scaled_text(item["name"], "white", viewport, 29)
+        self.screen.blit(name, name.get_rect(center=(
+            screen_slot.centerx, screen_slot.bottom - int(25 * scale))))
+        color = (255, 225, 175)
+        if item["type"] == "Magic":
+            color = (215, 240, 255)
+        kind = self.scaled_text(item["type"], color, viewport, 26)
+        self.screen.blit(kind, (screen_slot.x + int(9 * scale),
+                                screen_slot.y + int(6 * scale)))
+        key = {"weapon": "M1", "spell_q": "Q", "spell_e": "E"}.get(item["slot"])
+        if key:
+            label = self.scaled_text(key, "white", viewport, 26)
+            self.screen.blit(label, (screen_slot.right - label.get_width() - int(8 * scale),
+                                     screen_slot.y + int(6 * scale)))
