@@ -6,16 +6,25 @@ import config as c
 
 
 class Enemy:
-    def __init__(self, center, kind="physical"):
-        self.kind = kind
-        self.sprite_height = 200
-        if kind == "magic":
-            self.sprite_height = 270
-        self.rect = pygame.Rect(0, 0, 110, 110)
-        self.rect.center = center
-        self.x, self.y = center
-        self.max_hp = 50
-        self.hp = self.max_hp
+    def __init__(self, center, kind="physical", difficulty="easy"): 
+        stats = c.DIFFICULTY_STATS[difficulty] 
+ 
+        self.kind = kind 
+        self.max_hp = stats["health"] 
+        self.hp = self.max_hp 
+        self.physical_damage = stats["physical_damage"] 
+        self.magic_damage = stats["magic_damage"] 
+ 
+        self.sprite_height = 200 
+        self.xp_reward = 25 
+ 
+        if kind == "magic": 
+            self.sprite_height = 270 
+            self.xp_reward = 50 
+ 
+        self.rect = pygame.Rect(0, 0, 110, 110) 
+        self.rect.center = center 
+        self.x, self.y = center 
         self.next_attack = 0
 
     def update(self, player, now):
@@ -41,22 +50,39 @@ class Enemy:
         self.hp = max(0, self.hp - amount)
 
 
-class EnemyProjectile:
-    def __init__(self, origin, target):
-        self.x, self.y = origin
-        dx, dy = target[0] - self.x, target[1] - self.y
-        distance = max(1, math.hypot(dx, dy))
-        self.vx, self.vy = dx / distance * 7, dy / distance * 7
-        self.radius = 14
-        self.color = (195, 105, 255)
-        self.kind = "enemy_magic"
-        self.frames_left = 180
-
-    def update(self, player):
-        self.x += self.vx
-        self.y += self.vy
-        self.frames_left -= 1
-        if player.rect.collidepoint(self.x, self.y):
-            player.take_damage(10)
-            return False
-        return self.frames_left > 0 and 0 <= self.x <= c.DESIGN_WIDTH and 0 <= self.y <= c.DESIGN_HEIGHT
+class EnemyProjectile: 
+    def __init__(self, origin, target, damage=10): 
+        self.x, self.y = origin 
+        self.damage = damage 
+ 
+        dx = target[0] - self.x 
+        dy = target[1] - self.y 
+        distance = max(1, math.hypot(dx, dy)) 
+ 
+        self.vx = dx / distance * 7 
+        self.vy = dy / distance * 7 
+ 
+        self.radius = 14 
+        self.color = (195, 105, 255) 
+        self.kind = "enemy_magic" 
+        self.frames_left = 180 
+ 
+    def update(self, player): 
+        self.x += self.vx 
+        self.y += self.vy 
+        self.frames_left -= 1 
+ 
+        if player.rect.collidepoint(self.x, self.y): 
+            player.take_damage(self.damage) 
+            return False 
+ 
+        if self.frames_left <= 0: 
+            return False 
+ 
+        if self.x < 0 or self.x > c.DESIGN_WIDTH: 
+            return False 
+ 
+        if self.y < 0 or self.y > c.DESIGN_HEIGHT: 
+            return False 
+ 
+        return True 

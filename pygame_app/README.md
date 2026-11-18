@@ -22,17 +22,19 @@ python main.py
 
 `player.py`, `enemies.py`, `combat.py`, and `rooms.py` hold the combat and room rules. `items.py` defines the starting equipment; `stats.py` and `analyze_data.py` are placeholders. The `assets` and `data` folders are ready; the current PNG files stay beside `graphics.py` until their paths are changed.
 
-Move with **WASD**. In a dungeon, **left click** uses the equipped weapon toward the mouse: the sword swings and the wand fires a magic shot. **Q** casts Fireball and **E** uses a physical Whirlwind. The player has 100 HP. In the second room, defeat three sword enemies and one ranged magic enemy to open the top portal. The next room currently has a simple placeholder background.
+Move with **WASD**. In a dungeon, **left click** uses the equipped weapon toward the mouse: the sword swings and the wand fires a magic shot. **Q** and **E** cast their equipped spells (Fireball and Whirlwind by default). Fireball has a four-second cooldown; Whirlwind has a 2.5-second cooldown. Heal restores 30 HP with an eight-second cooldown and does not consume its cooldown at full health. The player has 120 HP; enemies have 60/90/120 HP on easy/medium/hard. In the second room, defeat three sword enemies and one ranged magic enemy to open the top portal. The next room currently has a simple placeholder background.
 
-In the lobby, open the inventory with the backpack button. The left side has a helmet slot above a chestplate slot, a weapon slot to their right, and two spell slots at the bottom (Q and E). You start with a Sword, Wand, Fireball, and physical Whirlwind in the item grid. The Sword, Fireball, and Whirlwind start equipped. Click an item in the grid to equip it; click an equipped slot to remove it. The helmet and chestplate slots start empty. If a weapon or spell is removed, its attack key will do nothing until it is equipped again.
+In the lobby, open the inventory with the backpack button. The left side has a helmet slot above a chestplate slot, a weapon slot to their right, and two spell slots at the bottom (Q and E). You start with a Sword, Wand, Fireball, physical Whirlwind, and Heal in the item grid. The Sword, Fireball, and Whirlwind start equipped. Click a weapon in the grid to equip it. To assign any spell to either key, select the spell in the grid, then click the Q or E spell slot. Moving an already equipped spell to the other slot swaps the two spells. Click an equipped slot without a selected spell to remove it. Cooldowns belong to spells and stay with them when reassigned. The helmet and chestplate slots start empty. If a weapon or spell is removed, its attack key will do nothing until it is equipped again.
 
-In a starting room, **Lobby (Esc)** returns to the lobby. In later rooms, **Back (Esc)** returns to the previous room. Leveling and skill points have not been added yet.
+In a starting room, **Lobby (Esc)** returns to the lobby. In later rooms, **Back (Esc)** returns to the previous room. The dungeon HUD shows your level in yellow and current/required XP above a purple bar. The darker purple fills as XP increases; leveling carries extra XP into the next level and awards one skill point.
+
+In the lobby inventory, open the **Skill points** tab. Click a power box to spend one available point: Spell power adds 5 magic damage/healing (Fireball, Wand, and Heal), Physical power adds 5 physical damage (Sword and Whirlwind), and Health adds 10 maximum HP plus 10 current HP. The yellow numbers show points invested in each power. Upgrades and progression stay with you between dungeon runs during the current game session; closing the game resets them.
 
 
 All game artwork is stored as PNG files beside `main.py` and `graphics.py`.
 Upload the Python files and these PNG files together to GitHub, keeping their names unchanged.
 The new artwork files are `sword.png`, `wand.png`, `fireball.png`, `whirlwind.png`,
-`enemy_physical.png`, `enemy_magic.png`, `room1_background.png`, and `map1r2.png`.
+`enemy_physical.png`, `enemy_magic.png`, `room1_background.png`, `map1r2.png`, and `heal.png`.
 `room1_background.png` is the mob-free room used during gameplay; `map1r1.png` remains the original reference.
 `pixel_art.py` is a small PNG loader; gameplay also loads the PNG files directly.
 You do not need to upload `.venv` or `__pycache__`.

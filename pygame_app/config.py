@@ -6,11 +6,11 @@ DESIGN_HEIGHT = 1080
 PLAYER_SIZE = (180, 180)
 PLAYER_START = (960, 900)
 PLAYER_SPEED = 7
-PLAYER_MAX_HP = 100
+PLAYER_MAX_HP = 120
+POWER_PER_SKILL_POINT = 5
+HEALTH_PER_SKILL_POINT = 10
 SWING_RANGE = 250
 SWING_DAMAGE = 25
-BURST_RANGE = 260
-BURST_DAMAGE = 20
 
 START_ROOMS = {"map1", "map2"}
 GAME_SCREENS = {"lobby", "map1", "map1r1", "map1r2", "map2"}
@@ -27,6 +27,11 @@ LOBBY_PLAY = pygame.Rect(1470, 900, 420, 140)
 PANEL_CLOSE = pygame.Rect(1735, 49, 131, 118)
 INVENTORY_TAB = pygame.Rect(45, 110, 55, 442)
 SKILLS_TAB = pygame.Rect(45, 553, 55, 413)
+SKILL_BUTTONS = {
+    "spell": pygame.Rect(112, 243, 334, 177),
+    "physical": pygame.Rect(119, 516, 334, 177),
+    "health": pygame.Rect(130, 770, 335, 177),
+}
 PLAY_CLOSE = pygame.Rect(1240, 130, 121, 100)
 PLAY_ENTER = pygame.Rect(800, 880, 270, 90)
 
@@ -60,3 +65,21 @@ for row in range(5):
     for column in range(5):
         slot = pygame.Rect(890 + column * 172, 96 + row * 157, 158, 145)
         INVENTORY_SLOTS.append(slot)
+        
+DIFFICULTY_STATS = { 
+    "easy": { 
+        "health": 60, 
+        "physical_damage": 8, 
+        "magic_damage": 10 
+    }, 
+    "medium": { 
+        "health": 90, 
+        "physical_damage": 12, 
+        "magic_damage": 15 
+    }, 
+    "hard": { 
+        "health": 120, 
+        "physical_damage": 16, 
+        "magic_damage": 20 
+    } 
+} 

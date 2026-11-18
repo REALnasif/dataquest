@@ -4,6 +4,7 @@ import math
 import pygame
 
 import config as c
+from items import SPELLS
 
 
 def load_image(name, alpha=False):
@@ -52,7 +53,7 @@ class Renderer:
         for kind in ("physical", "magic"):
             self.enemy_sprites[kind] = load_image(f"enemy_{kind}.png", True)
         self.sprites = {}
-        for name in ("sword", "wand", "fireball", "whirlwind"):
+        for name in ("sword", "wand", *SPELLS):
             self.sprites[name] = load_image(name + ".png", True)
         self.cached_size = None
 
@@ -111,6 +112,8 @@ class Renderer:
                     self.draw_check(c.MAP_CHECKS[game.map], viewport)
             elif game.panel == "inventory":
                 self.draw_inventory(game, viewport)
+            elif game.panel == "skills":
+                self.draw_skills(game, viewport)
 
     def draw_check(self, button, viewport):
         scale = viewport.width / c.DESIGN_WIDTH
@@ -174,8 +177,8 @@ class Renderer:
         for shot in game.projectiles + game.enemy_projectiles:
             center = (viewport.x + int(shot.x * scale),
                       viewport.y + int(shot.y * scale))
-            if shot.kind == "fireball":
-                sprite = pygame.transform.scale(self.sprites["fireball"],
+            if shot.kind in self.sprites:
+                sprite = pygame.transform.scale(self.sprites[shot.kind],
                     (max(1, int(48 * scale)), max(1, int(60 * scale))))
                 self.screen.blit(sprite, sprite.get_rect(center=center))
             else:
@@ -207,43 +210,119 @@ class Renderer:
             pygame.draw.arc(self.screen, (255, 220, 90), arc_rect,
                             angle - math.pi / 3, angle + math.pi / 3,
                             max(2, int(15 * scale)))
-        if now < game.player.whirlwind_until:
-            diameter = max(1, int(c.BURST_RANGE * 2 * scale))
-            wind = pygame.transform.scale(self.sprites["whirlwind"], (diameter, diameter))
-            wind = pygame.transform.rotate(wind, (game.player.whirlwind_until - now) * 0.6)
-            self.screen.blit(wind, wind.get_rect(center=center))
+        for spell, until in game.player.spell_effects:
+            if now >= until:
+                continue
+            if spell["effect"] == "area":
+                diameter = max(1, int(spell["radius"] * 2 * scale))
+                effect = pygame.transform.scale(self.sprites[spell["icon"]], (diameter, diameter))
+                effect = pygame.transform.rotate(effect, (until - now) * 0.6)
+                self.screen.blit(effect, effect.get_rect(center=center))
+            elif spell["effect"] == "heal":
+                size = max(1, int(80 * scale))
+                effect = pygame.transform.scale(self.sprites[spell["icon"]], (size, size))
+                self.screen.blit(effect, effect.get_rect(
+                    midbottom=(center[0], center[1] - int(100 * scale))))
 
         bar = self.to_screen_rect(pygame.Rect(1460, 35, 400, 44), viewport)
         pygame.draw.rect(self.screen, (70, 20, 25), bar)
         health = bar.copy()
-        health.width = int(bar.width * game.player.hp / c.PLAYER_MAX_HP)
+        health.width = int(bar.width * game.player.hp / game.player.max_hp)
         if health.width:
             pygame.draw.rect(self.screen, (45, 210, 85), health)
-        self.draw_text(f"HP: {game.player.hp}/{c.PLAYER_MAX_HP}",
-                       (1500, 90), viewport)
-        q_status = self.spell_status(game.player.equipped["spell_q"], game.player.next_fireball, now)
-        e_status = self.spell_status(game.player.equipped["spell_e"], game.player.next_whirlwind, now)
-        self.draw_text(f"Q: {q_status}    E: {e_status}",
-                       (1460, 145), viewport, "white", 34)
-        self.draw_text("Left click: weapon    Q: Fireball    E: Whirlwind",
+        player = game.player 
+ 
+        self.draw_text( 
+            f"HP: {player.hp}/{player.max_hp}", 
+            (1500, 90), viewport 
+        ) 
+ 
+        self.draw_progress(player, viewport)
+        for index, slot in enumerate(("spell_q", "spell_e")):
+            spell = game.player.equipped[slot]
+            ready_time = game.player.spell_ready_times.get(spell["icon"], 0) if spell else 0
+            status = self.spell_status(spell, ready_time, now)
+            self.draw_text(f"{slot[-1].upper()}: {status}",
+                           (1460, 320 + index * 40), viewport, "white", 34)
+        self.draw_text("Left click: weapon    Q / E: cast equipped spells",
                        (35, 1000), viewport, "white", 36)
+
+    def draw_progress(self, player, viewport):
+        # Draw in design coordinates, then scale with the rest of the HUD.
+        widget = pygame.Surface((410, 140), pygame.SRCALPHA)
+        frame = (199, 209, 217)
+        pygame.draw.rect(widget, frame, (90, 72, 320, 68))
+        pygame.draw.rect(widget, frame, (0, 15, 130, 125), border_radius=40)
+        pygame.draw.rect(widget, (95, 101, 104), (10, 25, 110, 105), border_radius=32)
+        label_font = pygame.font.Font(None, 30)
+        label = label_font.render("Level", True, "white")
+        widget.blit(label, label.get_rect(midtop=(65, 0)))
+        number = pygame.font.Font(None, 88).render(str(player.level), True, (255, 245, 0))
+        widget.blit(number, number.get_rect(center=(65, 81)))
+        xp = label_font.render(f"{player.xp}/{player.xp_needed}", True, (30, 30, 35))
+        widget.blit(xp, (140, 74))
+        track = pygame.Rect(140, 102, 250, 32)
+        pygame.draw.rect(widget, (226, 165, 236), track, border_radius=16)
+        fraction = max(0, min(1, player.xp / player.xp_needed))
+        if fraction > 0:
+            fill = track.copy()
+            fill.width = max(1, round(track.width * fraction))
+            pygame.draw.rect(widget, (198, 94, 218), fill, border_radius=16)
+        rect = self.to_screen_rect(pygame.Rect(1450, 145, 410, 140), viewport)
+        self.screen.blit(pygame.transform.smoothscale(widget, rect.size), rect)
+
+    def draw_skills(self, game, viewport):
+        player = game.player
+        # Cover the placeholders baked into the panel, keeping its original art.
+        pygame.draw.rect(self.screen, (180, 180, 180),
+                         self.to_screen_rect(pygame.Rect(155, 80, 650, 65), viewport))
+        self.draw_text(f"Skill points: {player.skill_points}", (168, 90), viewport,
+                       (20, 20, 20), 56)
+        descriptions = {
+            "spell": (f"+{c.POWER_PER_SKILL_POINT} magic power", "Damage and healing"),
+            "physical": (f"+{c.POWER_PER_SKILL_POINT} physical power", "Weapons and spells"),
+            "health": (f"+{c.HEALTH_PER_SKILL_POINT} maximum HP", f"Max HP: {player.max_hp}"),
+        }
+        scale = viewport.width / c.DESIGN_WIDTH
+        for skill, button in c.SKILL_BUTTONS.items():
+            rect = self.to_screen_rect(button, viewport)
+            pygame.draw.rect(self.screen, (128, 128, 128), rect,
+                             border_radius=max(1, int(50 * scale)))
+            text = self.scaled_text(str(player.skill_upgrades[skill]),
+                                    (255, 222, 90), viewport, 66)
+            self.screen.blit(text, text.get_rect(center=(rect.centerx - int(30 * scale), rect.centery)))
+            color = (255, 222, 90) if player.skill_points else (165, 165, 165)
+            plus = self.scaled_text("+", color, viewport, 66)
+            self.screen.blit(plus, plus.get_rect(center=(rect.right - int(55 * scale), rect.centery)))
+            if player.skill_points:
+                pygame.draw.rect(self.screen, (255, 222, 90), rect,
+                                 max(1, int(3 * scale)), border_radius=max(1, int(50 * scale)))
+            for index, line in enumerate(descriptions[skill]):
+                self.draw_text(line, (490, button.y + 45 + index * 38), viewport,
+                               (35, 35, 35), 32)
+        message = "Click a power to spend 1 point." if player.skill_points else "Level up to earn skill points."
+        self.draw_text(message, (165, 970), viewport, (35, 35, 35), 30)
 
     def spell_status(self, item, ready_time, now):
         if item is None:
             return "empty"
         if now >= ready_time:
-            return "ready"
+            return item["name"] + " ready"
         seconds = (ready_time - now) / 1000
-        return f"{seconds:.1f}s"
+        return f"{item['name']} {seconds:.1f}s"
 
     def draw_inventory(self, game, viewport):
         self.draw_text("Equipped gear", (180, 105), viewport, (40, 40, 40), 44)
-        self.draw_text("Click an item to equip it. Click a gear slot to remove it.",
+        self.draw_text("Click gear to equip/remove. Select a spell, then click Q or E.",
                        (155, 920), viewport, (40, 40, 40), 28)
+        if game.selected_spell:
+            self.draw_text(f"{game.selected_spell['name']} selected: click the Q or E spell slot.",
+                           (155, 960), viewport, (20, 80, 30), 28)
         for slot_name, rect in c.EQUIPMENT_SLOTS.items():
             item = game.player.equipped[slot_name]
             if item:
-                self.draw_item(item, rect, viewport, True)
+                self.draw_item(item, rect, viewport, True,
+                               {"weapon": "M1", "spell_q": "Q", "spell_e": "E"}.get(slot_name))
             else:
                 labels = {"helmet": "Helmet", "chestplate": "Chestplate",
                           "weapon": "Weapon", "spell_q": "Q spell", "spell_e": "E spell"}
@@ -252,10 +331,16 @@ class Renderer:
                 self.screen.blit(label, label.get_rect(center=screen_rect.center))
 
         for item, rect in zip(game.player.inventory, c.INVENTORY_SLOTS):
+            equipped_slot = next((slot for slot, equipped in game.player.equipped.items()
+                                  if equipped is item), None)
             self.draw_item(item, rect, viewport,
-                           game.player.equipped[item["slot"]] is item)
+                           equipped_slot is not None,
+                           {"weapon": "M1", "spell_q": "Q", "spell_e": "E"}.get(equipped_slot))
+            if game.selected_spell is item:
+                pygame.draw.rect(self.screen, (40, 210, 255),
+                                 self.to_screen_rect(rect, viewport), 3)
 
-    def draw_item(self, item, slot, viewport, equipped):
+    def draw_item(self, item, slot, viewport, equipped, key=None):
         scale = viewport.width / c.DESIGN_WIDTH
         screen_slot = self.to_screen_rect(slot, viewport)
         if equipped:
@@ -280,7 +365,6 @@ class Renderer:
         kind = self.scaled_text(item["type"], color, viewport, 26)
         self.screen.blit(kind, (screen_slot.x + int(9 * scale),
                                 screen_slot.y + int(6 * scale)))
-        key = {"weapon": "M1", "spell_q": "Q", "spell_e": "E"}.get(item["slot"])
         if key:
             label = self.scaled_text(key, "white", viewport, 26)
             self.screen.blit(label, (screen_slot.right - label.get_width() - int(8 * scale),

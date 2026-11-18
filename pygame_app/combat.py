@@ -11,14 +11,14 @@ def swing_at_enemies(player, enemies):
         if distance and distance <= c.SWING_RANGE:
             facing = (dx * player.aim[0] + dy * player.aim[1]) / distance
             if facing >= 0.5:
-                enemy.take_damage(c.SWING_DAMAGE)
+                enemy.take_damage(c.SWING_DAMAGE + player.power_bonus("Physical"))
 
 
-def whirlwind_at_enemies(player, enemies):
+def area_at_enemies(player, enemies, damage, radius):
     for enemy in enemies:
         if math.hypot(player.rect.centerx - enemy.rect.centerx,
-                      player.rect.centery - enemy.rect.centery) <= c.BURST_RANGE:
-            enemy.take_damage(c.BURST_DAMAGE)
+                      player.rect.centery - enemy.rect.centery) <= radius:
+            enemy.take_damage(damage)
 
 
 class Projectile:

@@ -1,7 +1,7 @@
 import pygame
 
 import config as c
-from combat import Projectile, whirlwind_at_enemies, swing_at_enemies
+from combat import Projectile, area_at_enemies, swing_at_enemies
 from enemies import Enemy
 from graphics import fit_viewport
 from player import Player
@@ -13,6 +13,7 @@ class Game:
         self.running = True
         self.screen = "menu"
         self.panel = None
+        self.selected_spell = None
         self.difficulty = None
         self.map = None
         self.player = Player()
@@ -35,12 +36,9 @@ class Game:
                 elif self.screen in c.START_ROOMS:
                     self.enter_room("lobby")
             elif self.screen in c.GAME_SCREENS and self.screen != "lobby":
-                now = pygame.time.get_ticks()
-                if event.key == pygame.K_q and self.player.cast_fireball(now):
-                    self.projectiles.append(Projectile(self.player))
-                elif event.key == pygame.K_e and self.player.cast_whirlwind(now):
-                    whirlwind_at_enemies(self.player, self.enemies)
-                    self.remove_defeated_enemies()
+                slot = {pygame.K_q: "spell_q", pygame.K_e: "spell_e"}.get(event.key)
+                if slot:
+                    self.cast_spell(slot, pygame.time.get_ticks())
         elif event.type in (pygame.MOUSEMOTION, pygame.MOUSEBUTTONDOWN):
             viewport = fit_viewport(window_size)
             if not viewport.collidepoint(event.pos):
@@ -53,6 +51,20 @@ class Game:
                 self.player.aim_at(pos)
             if event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
                 self.handle_click(pos)
+
+    def cast_spell(self, slot, now):
+        spell = self.player.cast_spell(slot, now)
+        if spell is None:
+            return
+        bonus = self.player.power_bonus(spell["type"])
+        if spell["effect"] == "projectile":
+            self.projectiles.append(Projectile(
+                self.player, spell["damage"] + bonus, spell["color"], kind=spell["icon"]))
+        elif spell["effect"] == "area":
+            area_at_enemies(self.player, self.enemies, spell["damage"] + bonus, spell["radius"])
+            self.remove_defeated_enemies()
+        elif spell["effect"] == "heal":
+            self.player.hp = min(self.player.max_hp, self.player.hp + spell["healing"] + bonus)
 
     def handle_click(self, pos):
         if self.screen == "menu":
@@ -76,7 +88,8 @@ class Game:
                 self.enter_room("lobby")
         elif self.player.use_weapon(pygame.time.get_ticks()):
             if self.player.equipped["weapon"]["icon"] == "wand":
-                self.projectiles.append(Projectile(self.player, 18, (185, 110, 255), kind="magic"))
+                self.projectiles.append(Projectile(
+                    self.player, 18 + self.player.power_bonus("Magic"), (185, 110, 255), kind="magic"))
             else:
                 swing_at_enemies(self.player, self.enemies)
             self.remove_defeated_enemies()
@@ -109,40 +122,69 @@ class Game:
                 self.panel = "inventory"
             elif c.SKILLS_TAB.collidepoint(pos):
                 self.panel = "skills"
+            elif self.panel == "skills":
+                for skill, rect in c.SKILL_BUTTONS.items():
+                    if rect.collidepoint(pos):
+                        self.player.spend_skill_point(skill)
+                        return
             elif self.panel == "inventory":
                 for slot, rect in c.EQUIPMENT_SLOTS.items():
                     if rect.collidepoint(pos):
-                        self.player.unequip(slot)
+                        if slot in ("spell_q", "spell_e") and self.selected_spell:
+                            self.player.equip(self.selected_spell, slot)
+                        else:
+                            self.player.unequip(slot)
+                        self.selected_spell = None
                         return
                 for item, rect in zip(self.player.inventory, c.INVENTORY_SLOTS):
                     if rect.collidepoint(pos):
-                        self.player.equip(item)
+                        if item["slot"] == "spell":
+                            self.selected_spell = item
+                        else:
+                            self.player.equip(item)
+                            self.selected_spell = None
                         return
         elif c.LOBBY_BACKPACK.collidepoint(pos):
             self.panel = "inventory"
+            self.selected_spell = None
         elif c.LOBBY_BACK.collidepoint(pos):
             self.screen = "menu"
         elif c.LOBBY_PLAY.collidepoint(pos):
             self.panel = "playMenu"
 
-    def enter_room(self, room):
-        self.screen = room
-        self.player.rect.center = c.PLAYER_START
-        self.projectiles = []
-        self.enemy_projectiles = []
-        if room == "map1r1" and not self.room_cleared and not self.enemies:
-            self.enemies = []
-            for position in ROOM2_ENEMY_POSITIONS:
-                self.enemies.append(Enemy(position))
-            self.enemies.append(Enemy(ROOM2_MAGE_POSITION, "magic"))
+    def enter_room(self, room): 
+        self.screen = room 
+        self.player.rect.center = c.PLAYER_START 
+        self.projectiles = [] 
+        self.enemy_projectiles = [] 
+ 
+        if room == "map1r1" and not self.room_cleared and not self.enemies: 
+            difficulty = self.difficulty 
+ 
+            if difficulty is None: 
+                difficulty = "easy" 
+ 
+            self.enemies = [] 
+ 
+            for position in ROOM2_ENEMY_POSITIONS: 
+                enemy = Enemy(position, "physical", difficulty) 
+                self.enemies.append(enemy) 
+ 
+            mage = Enemy(ROOM2_MAGE_POSITION, "magic", difficulty) 
+            self.enemies.append(mage)
 
-    def remove_defeated_enemies(self):
-        living_enemies = []
-        for enemy in self.enemies:
-            if enemy.hp > 0:
-                living_enemies.append(enemy)
-        self.enemies = living_enemies
-        if self.screen == "map1r1" and not self.enemies:
+    def remove_defeated_enemies(self): 
+        living_enemies = [] 
+ 
+        for enemy in self.enemies: 
+            if enemy.hp > 0: 
+                living_enemies.append(enemy) 
+            else: 
+                self.player.gain_xp(enemy.xp_reward) 
+ 
+        self.enemies = living_enemies 
+ 
+        if self.screen == "map1r1" and not self.enemies: 
             self.room_cleared = True
 
     def update(self, keys):
