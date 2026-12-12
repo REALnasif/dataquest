@@ -15,6 +15,11 @@ def load_image(name, alpha=False):
     return image.convert()
 
 
+def trim_transparent(image):
+    bounds = image.get_bounding_rect()
+    return image.subsurface(bounds).copy() if bounds.width and bounds.height else image
+
+
 def fit_viewport(window_size):
     width, height = window_size
     scale = min(width / c.DESIGN_WIDTH, height / c.DESIGN_HEIGHT)
@@ -39,6 +44,7 @@ class Renderer:
             "map2": load_image("map2.png", True),
         }
         self.backgrounds["map1r2"] = load_image("map1r2.png")
+        self.backgrounds["map1r3"] = load_image("map1r3.png")
         self.panels = {
             "inventory": load_image("inventory.png", True),
             "skills": load_image("invSkillPoint.png", True),
@@ -52,7 +58,11 @@ class Renderer:
         self.enemy_sprites = {}
         for kind in ("physical", "magic"):
             self.enemy_sprites[kind] = load_image(f"enemy_{kind}.png", True)
+        self.enemy_sprites["boss"] = trim_transparent(load_image("boss (2).png", True))
+        self.boss_weapon = trim_transparent(load_image("bossweapon (1).png", True))
         self.sprites = {}
+        self.sprites["boss_slash"] = trim_transparent(load_image("boss_slash.png", True))
+        self.sprites["boss_bat"] = trim_transparent(load_image("bossattack2 (1).png", True))
         for name in ("sword", "wand", *SPELLS):
             self.sprites[name] = load_image(name + ".png", True)
         self.cached_size = None
@@ -92,15 +102,15 @@ class Renderer:
 
         if game.screen in c.START_ROOMS:
             self.draw_room_button(viewport, "Lobby (Esc)")
-        elif game.screen in {"map1r1", "map1r2"}:
+        elif game.screen in {"map1r1", "map1r2", "map1r3"}:
             self.draw_room_button(viewport, "Back (Esc)")
 
-        if game.screen == "map1r2":
-            self.draw_text("Next room", (840, 380), viewport, (230, 230, 255), 80)
-        elif game.screen == "map1r1":
-            status = "Defeat enemies to open portal"
-            if game.room_cleared:
-                status = "Portal open"
+        if game.screen in {"map1r1", "map1r2", "map1r3"}:
+            status = "Defeat enemies to open portal" if not game.room_cleared else "Portal open"
+            if game.screen == "map1r2":
+                status = "Defeat the mages to open portal" if not game.room_cleared else "Portal open"
+            elif game.screen == "map1r3":
+                status = "Defeat the boss" if not game.room_cleared else "Boss defeated"
             self.draw_text(status, (340, 50), viewport, "white", 42)
 
         if game.screen == "lobby" and game.panel:
@@ -156,7 +166,7 @@ class Renderer:
         ))
 
     def draw_enemies(self, game, viewport):
-        if game.screen != "map1r1":
+        if game.screen not in {"map1r1", "map1r2", "map1r3"}:
             return
         for enemy in game.enemies:
             rect = self.to_screen_rect(enemy.rect, viewport)
@@ -165,6 +175,12 @@ class Renderer:
             width = max(1, round(source.get_width() * height / source.get_height()))
             sprite = pygame.transform.scale(source, (width, height))
             self.screen.blit(sprite, sprite.get_rect(midbottom=rect.midbottom))
+            if enemy.kind == "boss":
+                weapon = pygame.transform.scale(self.boss_weapon,
+                    (max(1, int(250 * viewport.width / c.DESIGN_WIDTH)),
+                     max(1, int(250 * viewport.width / c.DESIGN_WIDTH))))
+                self.screen.blit(weapon, weapon.get_rect(center=(
+                    rect.centerx, rect.centery + int(35 * viewport.width / c.DESIGN_WIDTH))))
             bar = pygame.Rect(enemy.rect.x, enemy.rect.y - 24, enemy.rect.width, 14)
             pygame.draw.rect(self.screen, (65, 20, 20), self.to_screen_rect(bar, viewport))
             bar.width = int(bar.width * enemy.hp / enemy.max_hp)
@@ -178,8 +194,19 @@ class Renderer:
             center = (viewport.x + int(shot.x * scale),
                       viewport.y + int(shot.y * scale))
             if shot.kind in self.sprites:
-                sprite = pygame.transform.scale(self.sprites[shot.kind],
-                    (max(1, int(48 * scale)), max(1, int(60 * scale))))
+                source = self.sprites[shot.kind]
+                if shot.kind == "boss_slash":
+                    width = max(1, int(160 * scale))
+                    height = max(1, round(source.get_height() * width / source.get_width()))
+                elif shot.kind == "boss_bat":
+                    width = max(1, int(145 * scale))
+                    height = max(1, round(source.get_height() * width / source.get_width()))
+                else:
+                    width = max(1, int(48 * scale))
+                    height = max(1, int(60 * scale))
+                sprite = pygame.transform.scale(source, (width, height))
+                if shot.kind == "boss_slash":
+                    sprite = pygame.transform.rotate(sprite, -shot.angle)
                 self.screen.blit(sprite, sprite.get_rect(center=center))
             else:
                 pygame.draw.circle(self.screen, shot.color, center,

@@ -22,7 +22,7 @@ python main.py
 
 `player.py`, `enemies.py`, `combat.py`, and `rooms.py` hold the combat and room rules. `items.py` defines the starting equipment; `stats.py` and `analyze_data.py` are placeholders. The `assets` and `data` folders are ready; the current PNG files stay beside `graphics.py` until their paths are changed.
 
-Move with **WASD**. In a dungeon, **left click** uses the equipped weapon toward the mouse: the sword swings and the wand fires a magic shot. **Q** and **E** cast their equipped spells (Fireball and Whirlwind by default). Fireball has a four-second cooldown; Whirlwind has a 2.5-second cooldown. Heal restores 30 HP with an eight-second cooldown and does not consume its cooldown at full health. The player has 120 HP; enemies have 60/90/120 HP on easy/medium/hard. In the second room, defeat three sword enemies and one ranged magic enemy to open the top portal. The next room currently has a simple placeholder background.
+Move with **WASD**. In a dungeon, **left click** uses the equipped weapon toward the mouse: the sword swings and the wand fires a magic shot. **Q** and **E** cast their equipped spells (Fireball and Whirlwind by default). Fireball has a four-second cooldown; Whirlwind has a 2.5-second cooldown. Heal restores 30 HP with an eight-second cooldown and does not consume its cooldown at full health. The player has 120 HP; enemies have 60/90/120 HP on easy/medium/hard. Clear the first room of three physical enemies and one mage, then clear the second room of seven mages to open the portal to the third-room boss. The boss uses a direct red slash frequently and launches bats on a much longer cooldown. Its weapon stays in a fixed pose. Enemies now award slightly less XP, and dying resets the rooms so a new run starts with the first room uncleared.
 
 In the lobby, open the inventory with the backpack button. The left side has a helmet slot above a chestplate slot, a weapon slot to their right, and two spell slots at the bottom (Q and E). You start with a Sword, Wand, Fireball, physical Whirlwind, and Heal in the item grid. The Sword, Fireball, and Whirlwind start equipped. Click a weapon in the grid to equip it. To assign any spell to either key, select the spell in the grid, then click the Q or E spell slot. Moving an already equipped spell to the other slot swaps the two spells. Click an equipped slot without a selected spell to remove it. Cooldowns belong to spells and stay with them when reassigned. The helmet and chestplate slots start empty. If a weapon or spell is removed, its attack key will do nothing until it is equipped again.
 
@@ -34,7 +34,7 @@ In the lobby inventory, open the **Skill points** tab. Click a power box to spen
 All game artwork is stored as PNG files beside `main.py` and `graphics.py`.
 Upload the Python files and these PNG files together to GitHub, keeping their names unchanged.
 The new artwork files are `sword.png`, `wand.png`, `fireball.png`, `whirlwind.png`,
-`enemy_physical.png`, `enemy_magic.png`, `room1_background.png`, `map1r2.png`, and `heal.png`.
+`enemy_physical.png`, `enemy_magic.png`, `room1_background.png`, `map1r2.png`, `map1r3.png`, `heal.png`, and `boss_slash.png`.
 `room1_background.png` is the mob-free room used during gameplay; `map1r1.png` remains the original reference.
 `pixel_art.py` is a small PNG loader; gameplay also loads the PNG files directly.
 You do not need to upload `.venv` or `__pycache__`.

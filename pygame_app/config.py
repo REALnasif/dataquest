@@ -13,7 +13,7 @@ SWING_RANGE = 250
 SWING_DAMAGE = 25
 
 START_ROOMS = {"map1", "map2"}
-GAME_SCREENS = {"lobby", "map1", "map1r1", "map1r2", "map2"}
+GAME_SCREENS = {"lobby", "map1", "map1r1", "map1r2", "map1r3", "map2"}
 
 MENU_PLAY = pygame.Rect(730, 575, 420, 135)
 MENU_SETTINGS = pygame.Rect(730, 730, 420, 140)
@@ -52,6 +52,7 @@ MAP_CHECKS = {
 ROOM_BUTTON = pygame.Rect(35, 25, 245, 70)
 MAP1_PORTAL = pygame.Rect(830, 0, 180, 240)
 ROOM2_PORTAL = pygame.Rect(820, 0, 200, 210)
+ROOM3_PORTAL = pygame.Rect(820, 0, 200, 210)
 
 EQUIPMENT_SLOTS = {
     "helmet": pygame.Rect(190, 194, 158, 145),

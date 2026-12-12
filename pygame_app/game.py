@@ -2,10 +2,10 @@ import pygame
 
 import config as c
 from combat import Projectile, area_at_enemies, swing_at_enemies
-from enemies import Enemy
+from enemies import Boss, Enemy
 from graphics import fit_viewport
 from player import Player
-from rooms import ROOM2_ENEMY_POSITIONS, ROOM2_MAGE_POSITION
+from rooms import BOSS_POSITION, MAGE_ROOM_POSITIONS, ROOM2_ENEMY_POSITIONS, ROOM2_MAGE_POSITION
 
 
 class Game:
@@ -21,6 +21,7 @@ class Game:
         self.projectiles = []
         self.enemy_projectiles = []
         self.room_cleared = False
+        self.cleared_rooms = set()
 
     def handle_event(self, event, window_size):
         if event.type == pygame.QUIT:
@@ -31,6 +32,8 @@ class Game:
                     self.panel = None
                 elif self.screen == "map1r2":
                     self.enter_room("map1r1")
+                elif self.screen == "map1r3":
+                    self.enter_room("map1r2")
                 elif self.screen == "map1r1":
                     self.enter_room("map1")
                 elif self.screen in c.START_ROOMS:
@@ -80,7 +83,9 @@ class Game:
         elif self.screen == "lobby":
             self.click_lobby(pos)
         elif c.ROOM_BUTTON.collidepoint(pos):
-            if self.screen == "map1r2":
+            if self.screen == "map1r3":
+                self.enter_room("map1r2")
+            elif self.screen == "map1r2":
                 self.enter_room("map1r1")
             elif self.screen == "map1r1":
                 self.enter_room("map1")
@@ -114,6 +119,7 @@ class Game:
                 self.projectiles = []
                 self.enemy_projectiles = []
                 self.room_cleared = False
+                self.cleared_rooms.clear()
                 self.enter_room(self.map)
         elif self.panel:
             if c.PANEL_CLOSE.collidepoint(pos):
@@ -154,11 +160,16 @@ class Game:
 
     def enter_room(self, room): 
         self.screen = room 
+        self.room_cleared = room in self.cleared_rooms
         self.player.rect.center = c.PLAYER_START 
         self.projectiles = [] 
         self.enemy_projectiles = [] 
- 
-        if room == "map1r1" and not self.room_cleared and not self.enemies: 
+        if room == "map1r1":
+            self.enemies = []
+        if room in {"map1r2", "map1r3"} and not self.room_cleared:
+            self.player.rect.center = (960, 900)
+            self.enemies = []
+        if room in {"map1r1", "map1r2", "map1r3"} and not self.room_cleared:
             difficulty = self.difficulty 
  
             if difficulty is None: 
@@ -166,12 +177,15 @@ class Game:
  
             self.enemies = [] 
  
-            for position in ROOM2_ENEMY_POSITIONS: 
-                enemy = Enemy(position, "physical", difficulty) 
-                self.enemies.append(enemy) 
- 
-            mage = Enemy(ROOM2_MAGE_POSITION, "magic", difficulty) 
-            self.enemies.append(mage)
+            if room == "map1r1":
+                for position in ROOM2_ENEMY_POSITIONS:
+                    self.enemies.append(Enemy(position, "physical", difficulty))
+                self.enemies.append(Enemy(ROOM2_MAGE_POSITION, "magic", difficulty))
+            elif room == "map1r2":
+                self.enemies = [Enemy(position, "magic", difficulty)
+                                for position in MAGE_ROOM_POSITIONS]
+            else:
+                self.enemies = [Boss(BOSS_POSITION, difficulty)]
 
     def remove_defeated_enemies(self): 
         living_enemies = [] 
@@ -184,8 +198,9 @@ class Game:
  
         self.enemies = living_enemies 
  
-        if self.screen == "map1r1" and not self.enemies: 
+        if self.screen in {"map1r1", "map1r2", "map1r3"} and not self.enemies:
             self.room_cleared = True
+            self.cleared_rooms.add(self.screen)
 
     def update(self, keys):
         if self.screen not in c.GAME_SCREENS or (self.screen == "lobby" and self.panel):
@@ -201,18 +216,21 @@ class Game:
             self.player.rect.y -= c.PLAYER_SPEED
         self.limit_player()
 
-        if self.screen == "map1r1":
+        if self.screen in {"map1r1", "map1r2", "map1r3"}:
             now = pygame.time.get_ticks()
             for enemy in self.enemies:
                 shot = enemy.update(self.player, now)
                 if shot:
-                    self.enemy_projectiles.append(shot)
+                    self.enemy_projectiles.extend(shot if isinstance(shot, list) else [shot])
             active_shots = []
             for shot in self.enemy_projectiles:
                 if shot.update(self.player):
                     active_shots.append(shot)
             self.enemy_projectiles = active_shots
             if self.player.hp == 0:
+                self.enemies = []
+                self.cleared_rooms.clear()
+                self.room_cleared = False
                 self.enter_room("lobby")
                 return
 
@@ -228,6 +246,9 @@ class Game:
         elif (self.screen == "map1r1" and self.room_cleared
               and c.ROOM2_PORTAL.collidepoint(self.player.rect.midbottom)):
             self.enter_room("map1r2")
+        elif (self.screen == "map1r2" and self.room_cleared
+              and c.ROOM3_PORTAL.collidepoint(self.player.rect.midbottom)):
+            self.enter_room("map1r3")
 
     def limit_player(self):
         if self.screen == "map1":
