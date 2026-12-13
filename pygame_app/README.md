@@ -1,5 +1,7 @@
 # Data Quest
 
+**this was made with ai i need to rewrite my own **
+
 Keep all the project `.py` files and PNG files together in one folder.
 
 Open that folder in VS Code and run:
